@@ -94,7 +94,9 @@
           <div class="filter-group" role="group" aria-label="Filter permit register">
             <label class="field">Year <select id="filter-year"></select></label>
             <label class="field">Month <select id="filter-month"></select></label>
+            <button id="filter-utility" class="button button-secondary filter-toggle" type="button" aria-pressed="false" data-utility-filter>Hide Utility names</button>
           </div>
+          <p id="utility-filter-note" class="muted" hidden>Employee and No permits counts exclude hidden Utility names. Project and overtime permit counts come from the daily records.</p>
           <p id="export-message" class="notice" role="status" hidden></p>
 
           <dl class="totals" aria-label="Totals for selected dates">
@@ -148,6 +150,7 @@
               <label class="field">Year <select id="review-year"></select></label>
               <label class="field">Month <select id="review-month"></select></label>
               <label class="field">Status <select id="review-status"></select></label>
+              <button id="review-filter-utility" class="button button-secondary filter-toggle" type="button" aria-pressed="false" data-utility-filter>Hide Utility names</button>
             </div>
             <p id="review-message" class="notice" role="status" hidden></p>
           </div>

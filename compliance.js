@@ -13,6 +13,7 @@ function groupComplianceCases(entries, year, month, status) {
   for (const { date, employees } of newestFirst) {
     const dateIsVisible = matchesDateFilters(date, year, month);
     for (const employee of employees) {
+      if (!isEmployeeVisible(employee)) continue;
       const key = employee.name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
       if (!groups.has(key)) groups.set(key, { key, name: employee.name, dates: new Set(), visibleCases: [] });
       const group = groups.get(key);
@@ -242,7 +243,7 @@ function initializeCompliance(getRecords, persist) {
 
   function renderReview() {
     const entries = getRecords();
-    updateYearOptions(yearFilter, entries.filter(entry => entry.employees.length > 0));
+    updateYearOptions(yearFilter, entries.filter(entry => entry.employees.some(isEmployeeVisible)));
     const groups = groupComplianceCases(entries, yearFilter.value, monthFilter.value, statusFilter.value);
     const rows = document.createDocumentFragment();
     const totals = { pending: 0, complied: 0, "not-complied": 0, escalation: 0 };
@@ -267,6 +268,12 @@ function initializeCompliance(getRecords, persist) {
     renderChart(groups);
   }
 
+  function refresh() {
+    if (page.hidden) return;
+    showMessage(reviewMessage);
+    renderReview();
+  }
+
   function renderPage(moveFocus) {
     const reviewIsActive = window.location.hash === "#compliance";
     permitPage.hidden = reviewIsActive;
@@ -275,7 +282,7 @@ function initializeCompliance(getRecords, persist) {
     reviewLink.removeAttribute("aria-current");
     (reviewIsActive ? reviewLink : permitLink).setAttribute("aria-current", "page");
     document.title = reviewIsActive ? "Compliance Review | Overtime Permit Tracker" : "Overtime Permit Tracker";
-    if (reviewIsActive) renderReview();
+    refresh();
     if (moveFocus) {
       window.scrollTo(0, 0);
       (reviewIsActive ? reviewHeading : document.querySelector("#entry-heading")).focus({ preventScroll: true });
@@ -307,22 +314,19 @@ function initializeCompliance(getRecords, persist) {
   statusFilter.append(new Option("All statuses", ""));
   for (const [status, label] of Object.entries(REVIEW_STATUSES)) statusFilter.append(new Option(label, status));
   for (const filter of [yearFilter, monthFilter, statusFilter]) {
-    filter.addEventListener("change", () => {
-      showMessage(reviewMessage);
-      renderReview();
-    });
+    filter.addEventListener("change", refresh);
   }
   window.addEventListener("hashchange", () => renderPage(true));
   renderPage(false);
 
   return {
+    refresh,
     reset() {
       expandedGroups.clear();
       yearFilter.value = "";
       monthFilter.value = "";
       statusFilter.value = "";
-      showMessage(reviewMessage);
-      if (!page.hidden) renderReview();
+      refresh();
     }
   };
 }

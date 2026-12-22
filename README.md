@@ -18,6 +18,8 @@ If you lower the **No permits** count after entering names, remove the surplus r
 
 Use the **Year** and **Month** filters to narrow the register. **Export CSV for Excel** downloads `overtime-permits.csv` with one row per displayed date. To preserve leading zeros in SD numbers, import the SD column into Excel as **Text**.
 
+Select **Hide Utility names** on either page to hide employees whose names contain `Utility`, regardless of capitalization. On the Permit Register, **Employees entered** and **No permits** exclude hidden names in the totals, daily rows, and CSV export. Project and overtime permit counts come from the daily records. The filter also applies to the compliance table, totals, and chart. Select the button again to see all names and counts.
+
 ## Compliance Review
 
 Each named employee in the register starts with a **Pending** case. The review uses the date, project, and SD number from the daily entry. Expand an employee row to review each case, and use the **Year**, **Month**, and **Status** filters to narrow the list.

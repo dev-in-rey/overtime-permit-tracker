@@ -161,6 +161,9 @@ h2 { font-size: 1.25rem; letter-spacing: -0.02em; }
 .register-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .filter-group { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 .filter-group .field { flex: 0 1 145px; }
+.filter-toggle { align-self: flex-end; min-height: 40px; }
+.filter-toggle[aria-pressed="true"] { color: var(--surface); background: var(--red-primary); border-color: var(--red-primary); }
+.filter-toggle[aria-pressed="true"]:hover { background: var(--red-deep); }
 
 .totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
 .totals > div { display: flex; flex-direction: column; justify-content: space-between; gap: 3px; padding: 10px 11px; background: var(--surface-tint); border: 1px solid var(--line); border-radius: 8px; }

@@ -28,6 +28,8 @@ const entryBacklogNote = document.querySelector("#entry-backlog-note");
 const entryMessage = document.querySelector("#entry-message");
 const yearFilter = document.querySelector("#filter-year");
 const monthFilter = document.querySelector("#filter-month");
+const utilityFilterButtons = document.querySelectorAll("[data-utility-filter]");
+const utilityFilterNote = document.querySelector("#utility-filter-note");
 const resultCount = document.querySelector("#result-count");
 const registerTable = document.querySelector("#register-table");
 const registerRows = document.querySelector("#register-rows");
@@ -46,6 +48,7 @@ let records = [];
 let importedBacklogs = new Set();
 let editingDate = null;
 let formChanged = false;
+let hideUtilityNames = false;
 let employeeRowLimit = EMPLOYEE_ROW_BATCH;
 let invalidEntryField = null;
 let storageReadable = true;
@@ -405,18 +408,33 @@ function matchesFilters(record) {
   return matchesDateFilters(record.date, yearFilter.value, monthFilter.value);
 }
 
-function filteredRecords() {
-  return records.filter(matchesFilters).sort((first, second) => first.date.localeCompare(second.date));
+function isEmployeeVisible(employee) {
+  return !hideUtilityNames || !/utility/i.test(employee.name);
+}
+
+function filteredRegisterEntries() {
+  return records.filter(matchesFilters)
+    .sort((first, second) => first.date.localeCompare(second.date))
+    .map(record => {
+      const employees = record.employees.filter(isEmployeeVisible);
+      const excluded = record.employees.length - employees.length;
+      return {
+        record,
+        employees,
+        employeeCount: record.employeeCount - excluded,
+        missing: noPermits(record) - excluded
+      };
+    });
 }
 
 function employeeStatus(record) {
   if (record.employeeCount === 0) return "No people entered";
   if (noPermits(record) === 0) return "Complete permits";
-  return "No names entered";
+  return record.employees.length === 0 ? "No names entered" : "No names match the filter";
 }
 
-function appendEmployeeDetails(cell, record) {
-  if (record.employees.length === 0) {
+function appendEmployeeDetails(cell, { record, employees, missing }) {
+  if (employees.length === 0) {
     cell.textContent = employeeStatus(record);
     cell.className = "employee-status";
     return;
@@ -424,9 +442,11 @@ function appendEmployeeDetails(cell, record) {
   const details = document.createElement("details");
   details.className = "employee-details";
   const summary = document.createElement("summary");
-  summary.textContent = `${record.employees.length} of ${numberFormat.format(noPermits(record))} named`;
+  summary.textContent = employees.length === record.employees.length
+    ? `${employees.length} of ${numberFormat.format(missing)} named`
+    : `${employees.length} of ${record.employees.length} names shown`;
   const list = document.createElement("ul");
-  for (const employee of record.employees) {
+  for (const employee of employees) {
     const item = document.createElement("li");
     item.textContent = employee.name;
     for (const [label, value] of [["Project", employee.project], ["SD", employee.sd]]) {
@@ -442,7 +462,8 @@ function appendEmployeeDetails(cell, record) {
   cell.append(details);
 }
 
-function renderRegisterRow(record) {
+function renderRegisterRow(entry) {
+  const { record, employeeCount, missing } = entry;
   const row = document.createElement("tr");
   const date = dateFormat.format(new Date(record.date));
   const dateCell = document.createElement("th");
@@ -453,15 +474,14 @@ function renderRegisterRow(record) {
   dateCell.append(time);
   row.append(dateCell);
 
-  const missing = noPermits(record);
-  for (const count of [record.employeeCount, record.projectCount, record.permitCount, missing]) {
+  for (const count of [employeeCount, record.projectCount, record.permitCount, missing]) {
     const cell = row.insertCell();
     cell.className = "number-cell";
     cell.textContent = numberFormat.format(count);
   }
   row.lastElementChild.classList.toggle("shortfall", missing > 0);
   const employeeCell = row.insertCell();
-  appendEmployeeDetails(employeeCell, record);
+  appendEmployeeDetails(employeeCell, entry);
   if (record.sourceNote) {
     const note = document.createElement("details");
     note.className = "employee-details backlog-note";
@@ -507,18 +527,19 @@ function initializeMonthOptions(filter) {
 
 function renderRegister() {
   updateYearOptions(yearFilter, records);
-  const visible = filteredRecords();
+  const visible = filteredRegisterEntries();
   const totals = { employees: 0n, projects: 0n, permits: 0n, "no-permits": 0n };
-  for (const record of visible) {
-    totals.employees += BigInt(record.employeeCount);
+  for (const { record, employeeCount, missing } of visible) {
+    totals.employees += BigInt(employeeCount);
     totals.projects += BigInt(record.projectCount);
     totals.permits += BigInt(record.permitCount);
-    totals["no-permits"] += BigInt(noPermits(record));
+    totals["no-permits"] += BigInt(missing);
   }
   for (const [metric, total] of Object.entries(totals)) {
     document.querySelector(`#total-${metric}`).textContent = numberFormat.format(total);
   }
   resultCount.textContent = `${visible.length} ${visible.length === 1 ? "entry" : "entries"} shown`;
+  utilityFilterNote.hidden = !hideUtilityNames;
   registerRows.replaceChildren(...visible.map(renderRegisterRow));
   registerTable.hidden = visible.length === 0;
   exportButton.disabled = visible.length === 0;
@@ -547,10 +568,10 @@ function csvCell(value) {
 
 function buildCsv(visible) {
   const rows = [["Date", "Count of employees entered", "Count of projects", "Count of OT permits", "No permits", "Names", "Project", "SD"]];
-  for (const record of visible) {
-    const [names, projects, sdNumbers] = employeeFields.map(field => record.employees.map(employee => employee[field] || "—").join("\r\n"));
+  for (const { record, employees, employeeCount, missing } of visible) {
+    const [names, projects, sdNumbers] = employeeFields.map(field => employees.map(employee => employee[field] || "—").join("\r\n"));
     rows.push([
-      record.date, record.employeeCount, record.projectCount, record.permitCount, noPermits(record),
+      record.date, employeeCount, record.projectCount, record.permitCount, missing,
       names || employeeStatus(record), projects, sdNumbers
     ]);
   }
@@ -607,9 +628,9 @@ yearFilter.addEventListener("change", renderRegister);
 monthFilter.addEventListener("change", renderRegister);
 
 exportButton.addEventListener("click", () => {
-  const visible = filteredRecords();
+  const visible = filteredRegisterEntries();
   downloadFile("overtime-permits.csv", ["\uFEFF", buildCsv(visible)], "text/csv;charset=utf-8");
-  const hasSdValues = visible.some(record => record.employees.some(employee => employee.sd));
+  const hasSdValues = visible.some(({ employees }) => employees.some(employee => employee.sd));
   const idNote = hasSdValues ? " In Excel, import the SD column as Text to keep identifiers exactly as entered." : "";
   showMessage(exportMessage, `CSV downloaded.${idNote}`);
 });
@@ -654,3 +675,11 @@ addBundledBacklog();
 resetForm();
 renderRegister();
 const compliance = initializeCompliance(() => records, saveRegister);
+for (const button of utilityFilterButtons) {
+  button.addEventListener("click", () => {
+    hideUtilityNames = !hideUtilityNames;
+    for (const toggle of utilityFilterButtons) toggle.setAttribute("aria-pressed", String(hideUtilityNames));
+    renderRegister();
+    compliance.refresh();
+  });
+}
