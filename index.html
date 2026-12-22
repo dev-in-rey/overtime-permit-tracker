@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overtime Permit Tracker</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="compliance.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="banner">
+    <div class="page-width banner-content">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true"><span></span></span>
+        <div>
+          <h1>Overtime Permit Tracker</h1>
+          <p id="storage-status" class="storage-status" role="status"></p>
+        </div>
+      </div>
+      <div class="backup-actions">
+        <button id="download-backup" class="button button-inverse" type="button">Download backup</button>
+        <button id="restore-backup" class="button button-inverse" type="button">Restore backup</button>
+        <input id="backup-file" type="file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <nav class="page-width page-nav" aria-label="Tracker pages">
+      <a id="permit-link" href="#register" aria-current="page">Permit Register</a>
+      <a id="compliance-link" href="#compliance">Compliance Review</a>
+    </nav>
+  </header>
+
+  <main class="page-width workspace">
+    <p id="backup-message" class="notice" role="status" hidden></p>
+    <div id="permit-page" class="layout">
+      <section class="panel entry-panel" aria-labelledby="entry-heading">
+        <div class="entry-header">
+          <h2 id="entry-heading" tabindex="-1">Daily entry</h2>
+        </div>
+
+        <form id="entry-form" novalidate>
+          <div class="count-grid">
+            <label class="field field-wide">
+              Date
+              <input name="date" type="date" min="0001-01-01" max="9999-12-31" required>
+            </label>
+            <label class="field">
+              Employees entered
+              <input id="employee-count" name="employeeCount" type="number" min="0" max="9007199254740991" step="1" inputmode="numeric" required>
+            </label>
+            <label class="field">
+              Projects
+              <input name="projectCount" type="number" min="0" max="9007199254740991" step="1" inputmode="numeric" required>
+            </label>
+            <label class="field">
+              Overtime permits
+              <input id="permit-count" name="permitCount" type="number" min="0" max="9007199254740991" step="1" inputmode="numeric" required>
+            </label>
+            <div class="field">
+              <label for="no-permits-preview">No permits</label>
+              <output id="no-permits-preview" for="employee-count permit-count">—</output>
+            </div>
+          </div>
+
+          <fieldset class="employee-fields">
+            <legend>Employees without permits</legend>
+            <p id="employee-hint" class="muted employee-hint"></p>
+            <p id="employee-count-message" class="notice employee-count-message" role="status" tabindex="-1" hidden></p>
+            <div id="employee-fields"></div>
+            <button id="show-more-employees" class="button button-secondary" type="button" hidden></button>
+          </fieldset>
+
+          <div class="form-actions">
+            <button id="save-entry" class="button button-primary" type="submit">Save entry</button>
+            <button id="cancel-edit" class="button button-secondary" type="button" hidden>Cancel</button>
+          </div>
+          <p id="entry-message" class="notice" role="status" hidden></p>
+          <button id="edit-duplicate" class="button button-link" type="button" hidden>Open existing entry</button>
+        </form>
+      </section>
+
+      <section class="panel register-panel" aria-labelledby="register-heading">
+        <div class="register-header">
+          <div class="register-title">
+            <div>
+              <h2 id="register-heading">Permit register</h2>
+              <p id="result-count" class="muted" role="status"></p>
+            </div>
+            <button id="export-csv" class="button button-secondary" type="button">Export CSV for Excel</button>
+          </div>
+
+          <div class="filter-group" role="group" aria-label="Filter permit register">
+            <label class="field">Year <select id="filter-year"></select></label>
+            <label class="field">Month <select id="filter-month"></select></label>
+          </div>
+          <p id="export-message" class="notice" role="status" hidden></p>
+
+          <dl class="totals" aria-label="Totals for selected dates">
+            <div><dt>Employees entered</dt><dd id="total-employees">0</dd></div>
+            <div><dt>Projects</dt><dd id="total-projects">0</dd></div>
+            <div><dt>Overtime permits</dt><dd id="total-permits">0</dd></div>
+            <div class="total-no-permits"><dt>No permits</dt><dd id="total-no-permits">0</dd></div>
+          </dl>
+        </div>
+
+        <div id="register-table" class="table-scroll" role="region" aria-label="Daily permit records" tabindex="0">
+          <table class="register-table">
+            <caption class="visually-hidden">Daily overtime permit records</caption>
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col" class="number-cell">Employees</th>
+                <th scope="col" class="number-cell">Projects</th>
+                <th scope="col" class="number-cell">OT permits</th>
+                <th scope="col" class="number-cell">No permits</th>
+                <th scope="col">Employee details</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="register-rows"></tbody>
+          </table>
+        </div>
+        <div id="empty-state" class="empty-state" hidden></div>
+      </section>
+    </div>
+
+    <section id="compliance-page" aria-labelledby="compliance-heading" hidden>
+      <div class="compliance-heading">
+        <h2 id="compliance-heading" tabindex="-1">Compliance Review</h2>
+        <p class="muted">Review cases created from employees listed without permits in the register.</p>
+      </div>
+
+      <dl class="totals review-totals" aria-label="Summary of cases shown">
+        <div class="review-total-pending"><dt>Pending cases</dt><dd id="review-total-pending">0</dd></div>
+        <div class="review-total-complied"><dt>Complied cases</dt><dd id="review-total-complied">0</dd></div>
+        <div class="review-total-violations"><dt>Did not comply</dt><dd id="review-total-not-complied">0</dd></div>
+        <div><dt>Employees flagged for escalation</dt><dd id="review-total-escalation">0</dd></div>
+      </dl>
+
+      <div class="review-layout">
+        <section class="panel review-register" aria-labelledby="review-table-heading">
+          <div class="register-header">
+            <h3 id="review-table-heading">Employee cases</h3>
+            <p id="review-result-count" class="muted" role="status"></p>
+            <div class="filter-group" role="group" aria-label="Filter compliance cases">
+              <label class="field">Year <select id="review-year"></select></label>
+              <label class="field">Month <select id="review-month"></select></label>
+              <label class="field">Status <select id="review-status"></select></label>
+            </div>
+            <p id="review-message" class="notice" role="status" hidden></p>
+          </div>
+
+          <table id="review-table" class="register-table review-table" hidden>
+            <caption class="visually-hidden">Overtime compliance cases by employee</caption>
+            <thead>
+              <tr>
+                <th scope="col">Employee</th>
+                <th scope="col" class="number-cell">All-time violations</th>
+                <th scope="col" class="number-cell">Cases shown</th>
+                <th scope="col">Escalation</th>
+              </tr>
+            </thead>
+            <tbody id="review-rows"></tbody>
+          </table>
+          <div id="review-empty" class="empty-state" hidden></div>
+        </section>
+
+        <aside class="review-sidebar" aria-label="Violation chart and review guidance">
+          <section class="panel review-card" aria-labelledby="review-chart-heading">
+            <h3 id="review-chart-heading">Repeat violations</h3>
+            <p class="muted">All-time counts for the top 10 employees shown.</p>
+            <ol id="review-chart" class="review-chart" aria-label="Employees ranked by all-time violations" hidden></ol>
+            <p id="review-chart-empty" class="chart-empty" hidden>No confirmed violations for employees in this view.</p>
+            <p id="review-chart-key" class="chart-key" hidden>Escalation threshold at 3</p>
+          </section>
+
+          <section class="panel review-card" aria-labelledby="review-guidance-heading">
+            <h3 id="review-guidance-heading">Review guidance</h3>
+            <p class="muted">Flag employees for ISO or HR review at three confirmed violation dates.</p>
+            <h4>Exemptions for reference</h4>
+            <ul class="exemption-list">
+              <li>Three utility workers under agency</li>
+              <li>Executives, including BOD and BU heads</li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="reason-dialog" class="reason-dialog" aria-labelledby="reason-heading" aria-describedby="reason-context">
+    <form id="reason-form" novalidate>
+      <h2 id="reason-heading">Edit reason</h2>
+      <p id="reason-context" class="muted"></p>
+      <label class="field reason-field" for="reason-input">Reason
+        <textarea id="reason-input" rows="5" aria-describedby="reason-error" required autofocus></textarea>
+        <span id="reason-error" class="field-error" role="alert" hidden></span>
+      </label>
+      <div class="form-actions">
+        <button type="submit" class="button button-primary">Save reason</button>
+        <button id="cancel-reason" type="button" class="button button-secondary">Cancel</button>
+        <button id="clear-reason" type="button" class="button button-link is-danger" hidden>Clear reason</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="case-table-template">
+    <div class="table-scroll case-region" role="region" tabindex="0">
+      <table class="case-table" role="table">
+        <caption class="visually-hidden">Individual compliance cases</caption>
+        <thead>
+          <tr>
+            <th scope="col">Date of noncompliance</th>
+            <th scope="col">Project</th>
+            <th scope="col">SD</th>
+            <th scope="col">Status</th>
+            <th scope="col">Reason</th>
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </template>
+
+  <template id="employee-template">
+    <div class="employee-row">
+      <div class="employee-row-header">
+        <span class="employee-label"></span>
+        <button class="button button-link remove-employee" type="button">Remove</button>
+      </div>
+      <label class="field field-wide">Name <input type="text" name="employeeName" autocomplete="off" required></label>
+      <label class="field">Project <input type="text" name="employeeProject" autocomplete="off"></label>
+      <label class="field">SD number <input type="text" name="employeeSd" autocomplete="off"></label>
+    </div>
+  </template>
+</body>
+</html>
