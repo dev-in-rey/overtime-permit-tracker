@@ -6,6 +6,8 @@ An offline tracker for daily overtime permits and employee compliance. It uses p
 
 Keep the project files together in one folder and open [index.html](index.html) in a browser such as Chrome. Use the **Permit Register** and **Compliance Review** tabs to switch between pages.
 
+The January–July 2026 backlog is added on the first launch with the backlog file present. Dates already saved in your browser take priority. In the register, expand **Backlog note** on dates where the source counts or names need checking.
+
 ## Permit Register
 
 1. Select a date and enter the employee, project, and overtime permit counts. Enter `0` when a count is zero.
@@ -41,3 +43,4 @@ The tracker saves entries and reviews in the browser. Reopen the same `index.htm
 | [styles.css](styles.css) | Red theme and responsive layouts |
 | [app.js](app.js) | Daily entry, browser storage, backups, and CSV export |
 | [compliance.js](compliance.js) | Compliance cases, review actions, and the violation chart |
+| [backlog-2026.js](backlog-2026.js) | January–July 2026 backlog entries |

@@ -24,6 +24,7 @@ const saveButton = document.querySelector("#save-entry");
 const cancelButton = document.querySelector("#cancel-edit");
 const duplicateButton = document.querySelector("#edit-duplicate");
 const entryHeading = document.querySelector("#entry-heading");
+const entryBacklogNote = document.querySelector("#entry-backlog-note");
 const entryMessage = document.querySelector("#entry-message");
 const yearFilter = document.querySelector("#filter-year");
 const monthFilter = document.querySelector("#filter-month");
@@ -42,6 +43,7 @@ entryFieldError.className = "field-error";
 entryFieldError.setAttribute("role", "alert");
 
 let records = [];
+let importedBacklogs = new Set();
 let editingDate = null;
 let formChanged = false;
 let employeeRowLimit = EMPLOYEE_ROW_BATCH;
@@ -101,16 +103,22 @@ function readRegister(text) {
     throw new Error("Choose a backup created by this tracker.");
   }
   const legacy = backup.version === 1;
+  const imports = backup.importedBacklogs ?? [];
+  if (!Array.isArray(imports) || imports.some(id => typeof id !== "string" || !id.trim())) {
+    throw new Error("Invalid backlog history in the backup.");
+  }
   const dates = new Set();
   const caseIds = new Set();
-  return backup.records.map(record => {
+  const entries = backup.records.map(record => {
     const error = recordError(record);
     if (error) throw new Error(`Invalid record. ${error}`);
-    const { date, employeeCount, projectCount, permitCount, employees } = record;
+    const { date, employeeCount, projectCount, permitCount, employees, sourceNote } = record;
     if (dates.has(date)) throw new Error(`The backup contains more than one entry for ${date}.`);
+    if (sourceNote !== undefined && typeof sourceNote !== "string") throw new Error(`Invalid backlog note for ${date}.`);
     dates.add(date);
     return {
       date, employeeCount, projectCount, permitCount,
+      ...(sourceNote ? { sourceNote } : {}),
       employees: employees.map(({ name, project, sd, id, status, reason }, index) => {
         if (legacy) return {
           name: name.trim(), project: project.trim(), sd: sd.trim(),
@@ -125,16 +133,17 @@ function readRegister(text) {
       })
     };
   });
+  return { records: entries, importedBacklogs: new Set(imports) };
 }
 
 function registerJson() {
-  return JSON.stringify({ version: 2, records }, null, 2);
+  return JSON.stringify({ version: 2, records, importedBacklogs: [...importedBacklogs] }, null, 2);
 }
 
 function loadRegister() {
   try {
     const data = window.localStorage.getItem(STORAGE_KEY);
-    if (data !== null) records = readRegister(data);
+    if (data !== null) ({ records, importedBacklogs } = readRegister(data));
     lastStoredRegister = data;
     showMessage(storageStatus, data === null ? "Local browser storage" : "Saved in this browser");
   } catch {
@@ -162,6 +171,33 @@ function saveRegister(replacing = false) {
   }
   showMessage(storageStatus, "Changes are in this session only. Download a backup to keep them.", true);
   return false;
+}
+
+function addBundledBacklog() {
+  if (!storageReadable || typeof OVERTIME_BACKLOG_2026 === "undefined") return;
+  const { importId } = OVERTIME_BACKLOG_2026;
+  if (importedBacklogs.has(importId)) return;
+
+  let backlog;
+  try {
+    backlog = readRegister(JSON.stringify(OVERTIME_BACKLOG_2026)).records;
+  } catch (error) {
+    showMessage(backupMessage, `Backlog could not be added. ${error.message}`, true);
+    return;
+  }
+
+  const dates = new Set(records.map(record => record.date));
+  const caseIds = new Set(records.flatMap(record => record.employees.map(employee => employee.id)));
+  const newEntries = backlog.filter(record => !dates.has(record.date)
+    && record.employees.every(employee => !caseIds.has(employee.id)));
+  records = [...records, ...newEntries];
+  importedBacklogs.add(importId);
+
+  const saved = saveRegister();
+  const skipped = backlog.length - newEntries.length;
+  const skippedMessage = skipped === 0 ? "" : ` Skipped ${skipped} ${skipped === 1 ? "entry" : "entries"} already in the register.`;
+  const sessionMessage = saved ? "" : " Changes are in this session only. Download a backup to keep them.";
+  showMessage(backupMessage, `Added ${newEntries.length} ${newEntries.length === 1 ? "entry" : "entries"} from the 2026 backlog.${skippedMessage}${sessionMessage}`, !saved);
 }
 
 function syncEmployeeRows() {
@@ -249,8 +285,8 @@ function addEmployee(employee = {}) {
 }
 
 function readEntry() {
-  const previousEmployees = records.find(record => record.date === editingDate)?.employees ?? [];
-  const previousCases = new Map(previousEmployees.map(employee => [employee.id, employee]));
+  const previous = records.find(record => record.date === editingDate);
+  const previousCases = new Map((previous?.employees ?? []).map(employee => [employee.id, employee]));
   const employees = Array.from(employeeContainer.children, row => {
     const [name, project, sd] = row.querySelectorAll("input");
     const id = row.dataset.caseId;
@@ -265,6 +301,7 @@ function readEntry() {
     employeeCount: employeeCountInput.valueAsNumber,
     projectCount: projectCountInput.valueAsNumber,
     permitCount: permitCountInput.valueAsNumber,
+    ...(previous?.sourceNote ? { sourceNote: previous.sourceNote } : {}),
     employees
   };
 }
@@ -320,6 +357,7 @@ function resetForm() {
   duplicateButton.hidden = true;
   cancelButton.hidden = true;
   entryHeading.textContent = "Daily entry";
+  showMessage(entryBacklogNote);
   saveButton.textContent = "Save entry";
   showMessage(entryMessage);
   syncEmployeeRows();
@@ -339,6 +377,7 @@ function editEntry(date) {
     employeeRowLimit = Math.max(EMPLOYEE_ROW_BATCH, record.employees.length);
     record.employees.forEach(employee => addEmployee(employee));
     entryHeading.textContent = "Edit daily entry";
+    showMessage(entryBacklogNote, record.sourceNote);
     saveButton.textContent = "Save changes";
     cancelButton.hidden = false;
     syncEmployeeRows();
@@ -421,7 +460,18 @@ function renderRegisterRow(record) {
     cell.textContent = numberFormat.format(count);
   }
   row.lastElementChild.classList.toggle("shortfall", missing > 0);
-  appendEmployeeDetails(row.insertCell(), record);
+  const employeeCell = row.insertCell();
+  appendEmployeeDetails(employeeCell, record);
+  if (record.sourceNote) {
+    const note = document.createElement("details");
+    note.className = "employee-details backlog-note";
+    const summary = document.createElement("summary");
+    summary.textContent = "Backlog note";
+    const message = document.createElement("p");
+    message.textContent = record.sourceNote;
+    note.append(summary, message);
+    employeeCell.append(note);
+  }
 
   const actions = document.createElement("div");
   actions.className = "table-actions";
@@ -585,7 +635,9 @@ backupInput.addEventListener("change", async () => {
   }
   const willReplace = records.length > 0 || formChanged || !storageReadable;
   if (willReplace && !window.confirm("Replace the current register with the backup and clear the entry form?")) return;
-  records = restored;
+  records = restored.records;
+  // A restore replaces records without replaying a backlog already imported in this browser.
+  for (const id of restored.importedBacklogs) importedBacklogs.add(id);
   const saved = saveRegister(true);
   yearFilter.value = "";
   monthFilter.value = "";
@@ -598,6 +650,7 @@ backupInput.addEventListener("change", async () => {
 
 initializeMonthOptions(monthFilter);
 loadRegister();
+addBundledBacklog();
 resetForm();
 renderRegister();
 const compliance = initializeCompliance(() => records, saveRegister);
